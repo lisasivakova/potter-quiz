@@ -611,7 +611,8 @@ function farFlakes(){ctx.fillStyle='#fff';for(const f of flakes)if(f.z<.5){ctx.g
 function rockFill(y0){const P=palOf();return lgr(ctx,0,y0,0,y0+H,[[0,P.rock[0]],[.4,P.rock[1]],[1,P.rock[2]]])}
 function snowTop(x0,x1,y,seed){const P=palOf();
   ctx.fillStyle=lgr(ctx,0,y-12,0,y+30,[[0,P.snow[0]],[1,P.snow[1]]]);ctx.beginPath();ctx.moveTo(x0-4,y+10);ctx.quadraticCurveTo(x0-4,y-12,x0+12,y-12);ctx.lineTo(x1-12,y-12);ctx.quadraticCurveTo(x1+4,y-12,x1+4,y+10);
-  for(let x=x1;x>x0;x-=28)ctx.quadraticCurveTo(x-14,y+32-((Math.abs(x+seed)|0)%56?6:0),x-28,y+22);ctx.closePath();ctx.fill();ctx.strokeStyle='#111';ctx.lineWidth=2.5;ctx.stroke();
+  let sx=x1,i=0;if(x1>W+60){const n=Math.floor((x1-(W+60))/28);sx=x1-n*28;i=n;ctx.lineTo(sx,y+22)}
+  for(let x=sx;x>x0&&x>-90;x-=28,i++)ctx.quadraticCurveTo(x-14,y+(i%2?32:26),x-28,y+22);ctx.closePath();ctx.fill();ctx.strokeStyle='#111';ctx.lineWidth=2.5;ctx.stroke();
   ctx.strokeStyle='rgba(255,255,255,.9)';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(x0+16,y-5);ctx.lineTo(Math.min(x1-16,x0+140),y-5);ctx.stroke()}
 function rockBody(x0,x1,y,bottom,wx){ctx.fillStyle=rockFill(y);rr(ctx,x0,y+6,x1-x0,bottom-y,14);ctx.fill();ctx.strokeStyle='#111';ctx.lineWidth=2.5;ctx.stroke();
   ctx.fillStyle='rgba(30,20,50,.3)';for(let px=Math.ceil(wx/41)*41;px<wx+(x1-x0);px+=41){const sx=x0+(px-wx),yy=y+60+Math.abs((px*7)%130);if(sx<x0+10||sx>x1-10||yy>bottom-10)continue;ctx.beginPath();ctx.ellipse(sx,yy,4+Math.abs(px%5),3+Math.abs(px%3),0,0,7);ctx.fill()}}
