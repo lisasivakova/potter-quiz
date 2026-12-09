@@ -336,7 +336,7 @@ names.forEach(n=>{const im=new Image();im.onload=()=>{loaded++;if(loaded===names
 addEventListener('resize',()=>{if(loaded===names.length)bake()});
 function spr(n,x,y,s=1,alpha=1){const a=ASSETS[n],bm=TB[n]||BMP[n];if(alpha!==1)ctx.globalAlpha=alpha;ctx.drawImage(bm,x-a.ax*s,y-a.ay*s,a.w*s,a.h*s);if(alpha!==1)ctx.globalAlpha=1}
 function load(k){try{return localStorage.getItem(k)}catch(e){return null}}
-function save(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+function save(k,v){if(typeof BEBA_TEST!=="undefined")return;try{localStorage.setItem(k,v)}catch(e){}}
 
 /* ---------- themes: time of day · weather · scenery ---------- */
 const PAL={
@@ -402,11 +402,12 @@ function reset(){
     b={x:L.spawn.x,y:L.spawn.y,vx:0,vy:0,on:true,face:1,jumpHeld:0,state:'run',digT:0,inv:0,phase:0,ear:0,dig:null,cp:{x:L.spawn.x,y:L.spawn.y},plat:null,emit:0,coyote:0};
     cam=0;camY=L.WH-H}
   else{b={x:60,y:GY,vy:0,on:true,jumpHeld:0,state:'run',digT:0,inv:0,phase:0,ear:0,dig:null,cp:0,plat:null,emit:0};cam=0;camY=0}
-  pend=null;jumpDown=false;dirL=dirR=false;EN=[];if(LV){(LV.icicles||[]).forEach(c=>{c.st='hang';c.t=0});(LV.crows||[]).forEach(c=>c.done=false);if(LV.moses)LV.moses.done=false}
+  pend=null;jumpDown=false;dirL=dirR=false;autoDir=1;try{TP.clear();act.clear()}catch(e){}EN=[];if(LV){(LV.icicles||[]).forEach(c=>{c.st='hang';c.t=0});(LV.crows||[]).forEach(c=>c.done=false);if(LV.moses)LV.moses.done=false}
 }
 
 /* ---------- input: tap = jump · hold = higher · double tap = dig ---------- */
-let jumpDown=false,pend=null,lastTap=0,dirL=false,dirR=false;
+let jumpDown=false,pend=null,lastTap=0,dirL=false,dirR=false,autoDir=1;
+function ctrlNow(){return (typeof TEST!=='undefined'&&TEST&&TL.ctrl)||'orig'}
 const DB={l:{x:60,y:776,r:36},r:{x:150,y:776,r:36}};
 const act=new Map();
 function toLocal(e){const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)/SC,y:(e.clientY-r.top)/SC}}
@@ -418,11 +419,22 @@ function tapDown(){if(st.mode!=='play')return;const now=performance.now();
 const TP=new Map();let lastTapT=0;
 cv.addEventListener('pointerdown',e=>{e.preventDefault();if(st.mode!=='play')return;const p=toLocal(e);
   if(p.x<64&&p.y>50&&p.y<104){st.mode='paused';return}
-  if(MODE==='explore'){const k=p.x<W/2?'l':'r';TP.set(e.pointerId,{x:p.x,y:p.y,t:performance.now(),jumped:false});act.set(e.pointerId,k);syncDir();return}
+  if(MODE==='explore'){const C=ctrlNow(),id=e.pointerId;
+    if(C==='pads'){if(p.x<W/2){TP.set(id,{pad:1});act.set(id,p.x<W*.25?'l':'r');syncDir()}else{act.set(id,'jump');tapDown()}return}
+    if(C==='auto'){const T={x:p.x,y:p.y,auto:1,done:false};TP.set(id,T);T.tm=setTimeout(()=>{if(!T.done&&TP.get(id)===T&&st.mode==='play'){T.done=true;act.set(id,'jump');tapDown()}},70);return}
+    if(C==='fixed'&&[...act.values()].some(v=>v==='l'||v==='r')){act.set(id,'jump');tapDown();return}
+    const k=p.x<W/2?'l':'r';TP.set(e.pointerId,{x:p.x,y:p.y,t:performance.now(),jumped:false});act.set(e.pointerId,k);syncDir();return}
   act.set(e.pointerId,'jump');tapDown()});
-cv.addEventListener('pointermove',e=>{const T=TP.get(e.pointerId);if(!T||T.jumped||st.mode!=='play')return;const p=toLocal(e);
+cv.addEventListener('pointermove',e=>{const T=TP.get(e.pointerId);if(!T||st.mode!=='play')return;const p=toLocal(e);
+  if(T.pad){act.set(e.pointerId,p.x<W*.25?'l':'r');syncDir();return}
+  if(T.auto){if(T.done)return;const dx=p.x-T.x,dy=p.y-T.y;
+    if(Math.abs(dx)>18&&Math.abs(dx)>Math.abs(dy)){T.done=true;clearTimeout(T.tm);autoDir=dx>0?1:-1}
+    else if(dy>22){T.done=true;clearTimeout(T.tm);autoDir=0}
+    else if(dy<-22){T.done=true;clearTimeout(T.tm);act.set(e.pointerId,'jump');tapDown()}return}
+  if(T.jumped)return;
   if(T.y-p.y>26){T.jumped=true;pressJump();T.jd=true}});
 const up=e=>{const T=TP.get(e.pointerId);TP.delete(e.pointerId);const k=act.get(e.pointerId);act.delete(e.pointerId);
+  if(T&&(T.pad||T.auto)){if(T.auto){clearTimeout(T.tm);if(!T.done&&st.mode==='play'){T.done=true;tapDown();jumpDown=false}}jumpDown=[...act.values()].includes('jump');syncDir();return}
   if(T){if(T.jumped)jumpDown=false;else{const p=toLocal(e);if(performance.now()-T.t<200&&Math.hypot(p.x-T.x,p.y-T.y)<20&&st.mode==='play'){tapDown();jumpDown=false}}syncDir();return}
   if(k==='jump')jumpDown=[...act.values()].includes('jump');else syncDir()};
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
@@ -521,7 +533,7 @@ function updateExplore(dt){const L=EXP;pendTick();
   for(const g of L.gifts)g.bump=Math.max(0,(g.bump||0)-dt);
   // horizontal
   if(b.state==='dig'){digTick(dt,b.y);b.vx=0}
-  else{const dir=(dirR?1:0)-(dirL?1:0);if(dir)b.face=dir;b.zone=b.on?zoneAt(b.x,b.y):null;const tgt=dir*225*(b.zone==='ice'?1.3:b.zone==='puddle'?.5:1),acc=b.on?(b.zone==='ice'?500:1700):1000;
+  else{const dir=ctrlNow()==='auto'?(kR?1:kL?-1:autoDir):(dirR?1:0)-(dirL?1:0);if(dir)b.face=dir;b.zone=b.on?zoneAt(b.x,b.y):null;const tgt=dir*225*(b.zone==='ice'?1.3:b.zone==='puddle'?.5:1),acc=b.on?(b.zone==='ice'?500:1700):1000;
     if(b.vx<tgt)b.vx=Math.min(tgt,b.vx+acc*dt);else if(b.vx>tgt)b.vx=Math.max(tgt,b.vx-acc*dt);
     b.phase+=dt*(b.on?Math.abs(b.vx)/16:6)}
   let nx=b.x+b.vx*dt;
@@ -733,7 +745,12 @@ function hud(){
   card(180,56,94,40);spr('heart',202,77,.72);ctx.fillStyle='#111';ctx.fillText(st.hearts,222,83);
   card(W-106,56,90,40);for(let i=0;i<3;i++)paw(W-88+i*26,76,i<st.lives?'#111':'#D9D3C7');
   if(MODE!=='explore'){const k=Math.min(1,b.x/LEVEL_END);ctx.fillStyle='#FFFDF9';rr(ctx,70,108,W-86,10,5);ctx.fill();ctx.fillStyle='#FFD23F';rr(ctx,70,108,Math.max(10,(W-86)*k),10,5);ctx.fill();ctx.strokeStyle='#111';ctx.lineWidth=2;rr(ctx,70,108,W-86,10,5);ctx.stroke()}}
-function hint(){ctx.globalAlpha=Math.min(1,(6-(st.time-(st.t0||0)))/1.5);card(W/2-159,742,318,52,26);ctx.fillStyle='#111';ctx.textAlign='center';ctx.font='800 13px "Helvetica Neue",Helvetica,Arial,sans-serif';ctx.fillText('HOLD LEFT / RIGHT TO WALK',W/2,764);ctx.fillStyle='#5E5952';ctx.fillText('TAP OR SWIPE UP TO JUMP',W/2,782);ctx.globalAlpha=1}
+function padsFx(){const y=H-58,r=27;ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
+  for(const [d,x] of [[-1,W*.125],[1,W*.375]]){const on=d<0?dirL:dirR;ctx.globalAlpha=on?.95:.5;ctx.fillStyle=on?'#FFE9A8':'#FFFDF9';ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();ctx.strokeStyle='#111';ctx.lineWidth=2.5;ctx.stroke();
+    ctx.lineWidth=4.5;ctx.beginPath();ctx.moveTo(x-5*d,y-10);ctx.lineTo(x+6*d,y);ctx.lineTo(x-5*d,y+10);ctx.stroke()}
+  const x=W*.75;ctx.globalAlpha=jumpDown?.95:.5;ctx.fillStyle=jumpDown?'#FFE9A8':'#FFFDF9';ctx.beginPath();ctx.arc(x,y,r+6,0,7);ctx.fill();ctx.strokeStyle='#111';ctx.lineWidth=2.5;ctx.stroke();
+  ctx.lineWidth=4.5;ctx.beginPath();ctx.moveTo(x-11,y+5);ctx.lineTo(x,y-7);ctx.lineTo(x+11,y+5);ctx.stroke();ctx.restore()}
+function hint(){ctx.globalAlpha=Math.min(1,(6-(st.time-(st.t0||0)))/1.5);card(W/2-159,742,318,52,26);ctx.fillStyle='#111';ctx.textAlign='center';ctx.font='800 13px "Helvetica Neue",Helvetica,Arial,sans-serif';const HT={orig:['HOLD LEFT / RIGHT TO WALK','TAP OR SWIPE UP TO JUMP'],fixed:['HOLD LEFT / RIGHT TO WALK','TAP WITH ANOTHER FINGER TO JUMP'],pads:['LEFT THUMB: WALK','RIGHT SIDE: TAP / HOLD TO JUMP'],auto:['TAP TO JUMP · HOLD FOR HIGHER','SWIPE ← → TO TURN · SWIPE ↓ TO STOP']}[ctrlNow()];ctx.fillText(HT[0],W/2,764);ctx.fillStyle='#5E5952';ctx.fillText(HT[1],W/2,782);ctx.globalAlpha=1}
 function dpad(){for(const [k,bt] of [['l',DB.l],['r',DB.r]]){const on=k==='l'?dirL:dirR;
   ctx.fillStyle='#111';ctx.beginPath();ctx.arc(bt.x+3,bt.y+4,bt.r,0,7);ctx.fill();ctx.fillStyle=on?'#FFE9A8':'#FFFDF9';ctx.beginPath();ctx.arc(bt.x,bt.y+(on?2:0),bt.r,0,7);ctx.fill();ctx.strokeStyle='#111';ctx.lineWidth=2.5;ctx.stroke();
   ctx.lineWidth=5;ctx.lineCap='round';ctx.lineJoin='round';ctx.beginPath();const d=k==='l'?-1:1,y=bt.y+(on?2:0);ctx.moveTo(bt.x-5*d,y-11);ctx.lineTo(bt.x+6*d,y);ctx.lineTo(bt.x-5*d,y+11);ctx.stroke()}
@@ -790,7 +807,7 @@ function drawExplore(){const L=EXP,cy=camY,yo=(L.WH-H-camY);
 
 
 /* ---------- TEST LAB (only in the test build) ---------- */
-const TEST=typeof BEBA_TEST!=='undefined';let GOD=false,TL={lvl:'today',time:'',weather:'',scene:'',cloud:'',fin:''};
+const TEST=typeof BEBA_TEST!=='undefined';let GOD=false,TL={lvl:'today',time:'',weather:'',scene:'',cloud:'',fin:'',ctrl:'orig'};
 function testLevel(){
   if(TL.lvl==='today'){prepDay(DKEY)}
   else if(TL.lvl==='srun'){prepDay(DKEY,'run');DAILY=bebaGen('showcase',0,['poop','gauntlet','drift','bob','fir','cones','hole','puddle','ice','icicle','tunnel','split','bag','can','gap','water','slab','stairs','cloud','cubes','climb','log','gift','sky','duo','crow','moses','dig','dig','dig']);DAILY.finish=FINS[0];DTYPE='run'}
@@ -809,8 +826,9 @@ function testPanel(){return `<div class="lab-p"><div class="lab" style="margin-b
  ${sel('scene',[['','Scene: auto'],['lake','Frozen lake'],['forest','Pine forest'],['birch','Birch grove'],['cave','Ice cave'],['temple','Temple garden'],['candy','Candy land']])}
  ${sel('cloud',[['','Cloud: auto'],['cloud_ice','Icicle cloud'],['cloud_gold','Golden cloud'],['cloud_pink','Pastel cloud']])}
  ${sel('fin',[['','Finish: auto'],['fin_ginger','Gingerbread'],['fin_arch','Ice arch'],['fin_kennel','Red kennel'],['fin_fir','Fir tree'],['fin_portal','Aurora portal']])}
+ ${sel('ctrl',[['orig','Explore controls: current'],['fixed','Controls: current + 2nd finger jumps'],['pads','Controls: two thumbs (walk left · jump right)'],['auto','Controls: auto-walk · swipe to turn']])}
  <label class="god"><input type="checkbox" id="god" ${GOD?'checked':''}> No damage</label></div></div>`}
-function wireTest(){if(!TEST)return;['lvl','time','weather','scene','cloud','fin'].forEach(id=>{const e=document.getElementById(id);if(e)e.addEventListener('change',()=>{TL[id]=e.value;if(id==='lvl')testLevel();else testTheme()})});
+function wireTest(){if(!TEST)return;['lvl','time','weather','scene','cloud','fin','ctrl'].forEach(id=>{const e=document.getElementById(id);if(e)e.addEventListener('change',()=>{TL[id]=e.value;if(id==='lvl')testLevel();else if(id!=='ctrl')testTheme()})});
   const g=document.getElementById('god');if(g)g.addEventListener('change',()=>{GOD=g.checked})}
 
 /* ---------- cards (HTML, app style) ---------- */
@@ -866,7 +884,7 @@ function frame(now){const dt=Math.min(.033,(now-(last||now))/1000);last=now;upda
   ctx.setTransform(R,0,0,R,0,0);
   if(MODE==='explore')drawExplore();else drawRunner();
   syncOv();
-  if(st.mode!=='title'){hud();if(MODE==='explore'&&st.mode==='play'&&st.time-(st.t0||0)<6)hint()}
+  if(st.mode!=='title'){hud();if(MODE==='explore'&&ctrlNow()==='pads'&&st.mode==='play')padsFx();if(MODE==='explore'&&st.mode==='play'&&st.time-(st.t0||0)<6)hint()}
   requestAnimationFrame(frame)}
 useLevel();
 window.__beba={theme(t,w,s){TH={time:t,weather:w,scene:s};applyTheme()},daily(ds,type){prepDay(ds,type);useLevel()},get MODE(){return MODE},useLevel,get L(){return MODE==='explore'?EXP:LV},get obst(){return obst},get ground(){return ground},get digs(){return digs},get slabs(){return slabs},get clouds(){return clouds},get floes(){return floes},get solids(){return solids},get LEVEL_END(){return LEVEL_END},floeY:f=>floeY(f),get st(){return st},get b(){return b},pressJump,tryDig,tapDown,release:()=>{jumpDown=false},start,set dir(v){kL=v<0;kR=v>0;syncDir()}};
